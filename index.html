@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Kaleidoscope</title>
+    <style>
+        /* Basic CSS Reset */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* Body and HTML styling for full-screen canvas */
+        html, body {
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            background-color: #0a0a0a; /* Dark background to make colors pop */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+        }
+
+        /* Canvas styling */
+        #kaleidoscope-canvas {
+            display: block;
+            cursor: crosshair;
+        }
+
+        /* Controls container */
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(255, 255, 255, 0.1);
+            padding: 15px 25px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        /* Styling for labels and inputs within the controls */
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-group label {
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .control-group input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 120px;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 5px;
+            outline: none;
+            transition: background 0.3s;
+        }
+
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #ffffff;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+        }
+        
+        .control-group input[type="range"]::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: #ffffff;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        /* Styling for buttons */
+        button {
+            background: linear-gradient(45deg, #4caf50, #2e7d32);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 50px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+        }
+
+        /* Title and instructions */
+        .title {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            background-color: rgba(0, 0, 0, 0.3);
+            padding: 10px 20px;
+            border-radius: 15px;
+        }
+        .title h1 {
+            font-size: 1.8rem;
+            margin-bottom: 5px;
+        }
+        .title p {
+            font-size: 1rem;
+        }
+
+        /* Responsive design for smaller screens */
+        @media (max-width: 600px) {
+            .controls {
+                flex-direction: column;
+                width: 90%;
+                bottom: 10px;
+            }
+            .title {
+                width: 90%;
+            }
+            .title h1 {
+                font-size: 1.5rem;
+            }
+            .title p {
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="title">
+        <h1>Kaleidoscope</h1>
+        <p>Move your mouse to draw beautiful patterns</p>
+    </div>
+
+    <canvas id="kaleidoscope-canvas"></canvas>
+
+    <div class="controls">
+        <div class="control-group">
+            <label for="symmetry">Symmetry: <span id="symmetry-value">12</span></label>
+            <input type="range" id="symmetry" min="2" max="36" value="12">
+        </div>
+        <div class="control-group">
+            <label for="brush-size">Brush Size: <span id="brush-size-value">5</span></label>
+            <input type="range" id="brush-size" min="1" max="50" value="5">
+        </div>
+        <button id="clear-button">Clear Canvas</button>
+        <button id="toggle-guide">Toggle Guides</button>
+    </div>
+
+    <script>
+        // --- Canvas and Context Setup ---
+        const canvas = document.getElementById('kaleidoscope-canvas');
+        const ctx = canvas.getContext('2d');
+
+        // --- State Variables ---
+        let isDrawing = false;
+        let hue = 0; // For cycling through colors
+        let lastX = 0;
+        let lastY = 0;
+        
+        // --- Control Elements ---
+        const symmetrySlider = document.getElementById('symmetry');
+        const symmetryValueSpan = document.getElementById('symmetry-value');
+        const brushSizeSlider = document.getElementById('brush-size');
+        const brushSizeValueSpan = document.getElementById('brush-size-value');
+        const clearButton = document.getElementById('clear-button');
+        const guideButton = document.getElementById('toggle-guide');
+
+        // --- Control State ---
+        let sides = parseInt(symmetrySlider.value);
+        let brushSize = parseInt(brushSizeSlider.value);
+        let showGuides = false;
+
+        // --- Set Canvas Size ---
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            // When resizing, fill the background again
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // --- Drawing Logic ---
+        function draw(e) {
+            if (!isDrawing) return; // Stop the function if not drawing
+
+            // Calculate the angle for each segment
+            const angle = (Math.PI * 2) / sides;
+            
+            // Center of the canvas
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+
+            // Mouse coordinates relative to the canvas center
+            const mouseX = e.offsetX - centerX;
+            const mouseY = e.offsetY - centerY;
+            
+            // Previous mouse coordinates relative to the canvas center
+            const lastMouseX = lastX - centerX;
+            const lastMouseY = lastY - centerY;
+
+            // Set line properties
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // Loop for each symmetrical segment
+            for (let i = 0; i < sides; i++) {
+                ctx.save(); // Save the current canvas state
+                
+                // Translate to the center and rotate for the current segment
+                ctx.translate(centerX, centerY);
+                ctx.rotate(angle * i);
+
+                // --- Draw mirrored lines for kaleidoscope effect ---
+                
+                // 1. Original line
+                ctx.beginPath();
+                ctx.moveTo(lastMouseX, lastMouseY);
+                ctx.lineTo(mouseX, mouseY);
+                ctx.lineWidth = brushSize;
+                ctx.strokeStyle = `hsl(${hue}, 100%, 50%)`;
+                ctx.stroke();
+                
+                // 2. Mirrored line (reflection)
+                ctx.save();
+                ctx.scale(1, -1); // Flip the context vertically
+                ctx.beginPath();
+                ctx.moveTo(lastMouseX, lastMouseY);
+                ctx.lineTo(mouseX, mouseY);
+                ctx.lineWidth = brushSize;
+                ctx.strokeStyle = `hsl(${hue}, 100%, 50%)`;
+                ctx.stroke();
+                ctx.restore(); // Restore to normal scale
+
+                ctx.restore(); // Restore to the original non-rotated state
+            }
+
+            // Update hue for the next stroke for a rainbow effect
+            hue++;
+            if (hue >= 360) {
+                hue = 0;
+            }
+            
+            // Update last mouse position
+            [lastX, lastY] = [e.offsetX, e.offsetY];
+        }
+
+        // --- Guide Lines Logic ---
+        function drawGuides() {
+            if (!showGuides) return;
+            
+            const angle = (Math.PI * 2) / sides;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const lineLength = Math.max(canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.globalAlpha = 0.2; // Make guides semi-transparent
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 1;
+
+            for (let i = 0; i < sides; i++) {
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(
+                    centerX + lineLength * Math.cos(angle * i),
+                    centerY + lineLength * Math.sin(angle * i)
+                );
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        
+        // --- Clear and Redraw ---
+        function clearAndRedraw() {
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            drawGuides();
+        }
+
+        // --- Event Listeners ---
+
+        // Window resize
+        window.addEventListener('resize', resizeCanvas);
+
+        // Mouse events for drawing
+        canvas.addEventListener('mousedown', (e) => {
+            isDrawing = true;
+            [lastX, lastY] = [e.offsetX, e.offsetY]; // Start drawing from this point
+        });
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', () => isDrawing = false);
+        canvas.addEventListener('mouseout', () => isDrawing = false); // Stop drawing if mouse leaves canvas
+
+        // Control event listeners
+        symmetrySlider.addEventListener('input', (e) => {
+            sides = parseInt(e.target.value);
+            symmetryValueSpan.textContent = sides;
+            clearAndRedraw();
+        });
+
+        brushSizeSlider.addEventListener('input', (e) => {
+            brushSize = parseInt(e.target.value);
+            brushSizeValueSpan.textContent = brushSize;
+        });
+
+        clearButton.addEventListener('click', clearAndRedraw);
+
+        guideButton.addEventListener('click', () => {
+            showGuides = !showGuides;
+            clearAndRedraw();
+        });
+
+        // --- Initial Setup Call ---
+        resizeCanvas();
+    </script>
+
+</body>
+</html>
